@@ -7,6 +7,56 @@
 
 import SwiftUI
 
+// MARK: - Cross-Platform Colors
+
+extension Color {
+    /// Background color equivalent to UIColor.secondarySystemBackground (light gray on iOS, windowBackground on macOS)
+    static var secondarySystemBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .windowBackgroundColor)
+        #else
+        Color(uiColor: .secondarySystemBackground)
+        #endif
+    }
+
+    /// Background color equivalent to UIColor.tertiarySystemBackground
+    static var tertiarySystemBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .controlBackgroundColor)
+        #else
+        Color(uiColor: .tertiarySystemBackground)
+        #endif
+    }
+
+    /// Background color equivalent to UIColor.systemBackground
+    static var systemBackground: Color {
+        #if os(macOS)
+        Color(nsColor: .windowBackgroundColor)
+        #else
+        Color(uiColor: .systemBackground)
+        #endif
+    }
+}
+
+// MARK: - Cross-Platform Image
+
+#if os(macOS)
+import AppKit
+typealias PlatformImage = NSImage
+#else
+import UIKit
+typealias PlatformImage = UIImage
+#endif
+
+/// Creates a SwiftUI Image from a PlatformImage (UIImage on iOS, NSImage on macOS)
+func platformImage(_ image: PlatformImage) -> Image {
+    #if os(macOS)
+    Image(nsImage: image)
+    #else
+    Image(uiImage: image)
+    #endif
+}
+
 /// Extension pour convertir les noms de couleur string en Color SwiftUI
 extension Color {
     init(_ colorName: String) {
@@ -193,7 +243,7 @@ struct GRCTheme {
 // MARK: - View Modifiers
 
 struct CardStyle: ViewModifier {
-    var backgroundColor: Color = Color(.systemBackground)
+    var backgroundColor: Color = .systemBackground
     
     func body(content: Content) -> some View {
         content
@@ -219,12 +269,30 @@ struct SectionHeaderStyle: ViewModifier {
     }
 }
 
+struct GlassCardStyle: ViewModifier {
+    var tintColor: Color?
+
+    func body(content: Content) -> some View {
+        content
+            .padding(GRCTheme.Spacing.md)
+            .glassEffect(
+                tintColor.map { .regular.tint($0) } ?? .regular,
+                in: RoundedRectangle(cornerRadius: GRCTheme.CornerRadius.large)
+            )
+    }
+}
+
 extension View {
-    /// Applique le style de carte
-    func cardStyle(backgroundColor: Color = Color(.systemBackground)) -> some View {
+    /// Applique le style de carte classique
+    func cardStyle(backgroundColor: Color = .systemBackground) -> some View {
         modifier(CardStyle(backgroundColor: backgroundColor))
     }
-    
+
+    /// Applique le style de carte Liquid Glass
+    func glassCardStyle(tint: Color? = nil) -> some View {
+        modifier(GlassCardStyle(tintColor: tint))
+    }
+
     /// Applique le style d'en-tête de section
     func sectionHeaderStyle() -> some View {
         modifier(SectionHeaderStyle())
@@ -349,7 +417,8 @@ struct EmptyStateView: View {
                     Label(actionTitle, systemImage: "plus.circle.fill")
                         .font(GRCTheme.Typography.headline)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
+                .tint(GRCTheme.primaryBlue)
             }
         }
         .padding(GRCTheme.Spacing.xl)

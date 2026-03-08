@@ -57,10 +57,13 @@ struct ContentView: View {
 struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AuthService.self) private var authService
-    @Query private var scopes: [Scope]
+    @State private var scopeCount: Int?
+    @State private var supplierCount: Int?
     @Query private var risks: [Risk]
     @Query private var frameworks: [Framework]
     @Query private var objectives: [Objective]
+
+    private let api = APIClient()
 
     var body: some View {
         NavigationStack {
@@ -79,37 +82,51 @@ struct DashboardView: View {
                     .padding()
 
                     // KPI Cards
-                    LazyVGrid(columns: [
-                        GridItem(.flexible()),
-                        GridItem(.flexible())
-                    ], spacing: 16) {
-                        KPICard(
-                            title: "Périmètres",
-                            value: "\(scopes.count)",
-                            icon: "building.columns.fill",
-                            color: .blue
-                        )
+                    GlassEffectContainer {
+                        LazyVGrid(columns: [
+                            GridItem(.flexible()),
+                            GridItem(.flexible())
+                        ], spacing: 16) {
+                            NavigationLink(destination: ScopeListView()) {
+                                KPICard(
+                                    title: "Périmètres",
+                                    value: scopeCount.map { "\($0)" } ?? "—",
+                                    icon: "building.columns.fill",
+                                    color: .blue
+                                )
+                            }
+                            .buttonStyle(.plain)
 
-                        KPICard(
-                            title: "Risques actifs",
-                            value: "\(activeRisks.count)",
-                            icon: "exclamationmark.shield.fill",
-                            color: riskColor
-                        )
+                            NavigationLink(destination: SupplierListView()) {
+                                KPICard(
+                                    title: "Fournisseurs",
+                                    value: supplierCount.map { "\($0)" } ?? "—",
+                                    icon: "shippingbox.fill",
+                                    color: .purple
+                                )
+                            }
+                            .buttonStyle(.plain)
 
-                        KPICard(
-                            title: "Référentiels",
-                            value: "\(frameworks.count)",
-                            icon: "doc.text.fill",
-                            color: .green
-                        )
+                            NavigationLink(destination: Text("Risques")) {
+                                KPICard(
+                                    title: "Risques actifs",
+                                    value: "\(activeRisks.count)",
+                                    icon: "exclamationmark.shield.fill",
+                                    color: riskColor
+                                )
+                            }
+                            .buttonStyle(.plain)
 
-                        KPICard(
-                            title: "Objectifs",
-                            value: "\(objectives.count)",
-                            icon: "target",
-                            color: .purple
-                        )
+                            NavigationLink(destination: Text("Référentiels")) {
+                                KPICard(
+                                    title: "Référentiels",
+                                    value: "\(frameworks.count)",
+                                    icon: "doc.text.fill",
+                                    color: .green
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(.horizontal)
 
@@ -141,15 +158,54 @@ struct DashboardView: View {
                 }
                 .padding(.vertical)
             }
+            .background {
+                MeshGradient(width: 3, height: 3, points: [
+                    [0, 0], [0.5, 0], [1, 0],
+                    [0, 0.5], [0.5, 0.5], [1, 0.5],
+                    [0, 1], [0.5, 1], [1, 1]
+                ], colors: [
+                    .blue.opacity(0.2), .indigo.opacity(0.15), .purple.opacity(0.18),
+                    .cyan.opacity(0.1), .blue.opacity(0.15), .indigo.opacity(0.12),
+                    .teal.opacity(0.08), .cyan.opacity(0.12), .blue.opacity(0.1)
+                ])
+                .ignoresSafeArea()
+            }
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .automatic) {
                     UserMenuButton(authService: authService)
                 }
             }
+            .task {
+                        async let scopes: () = fetchScopeCount()
+                        async let suppliers: () = fetchSupplierCount()
+                        _ = await (scopes, suppliers)
+                    }
         }
     }
-    
+
+    private func fetchScopeCount() async {
+        do {
+            let request = try api.authenticatedRequest(path: "/api/v1/context/scopes/?page_size=1")
+            let response: PaginatedResponse<APIScope> = try await api.executePaginated(request)
+            scopeCount = response.meta.totalCount
+        } catch {
+            // Keep showing "—" on failure
+        }
+    }
+
+    private func fetchSupplierCount() async {
+        do {
+            let request = try api.authenticatedRequest(path: "/api/v1/assets/suppliers/?page_size=1")
+            let response: PaginatedResponse<APISupplier> = try await api.executePaginated(request)
+            supplierCount = response.meta.totalCount
+        } catch {
+            // Keep showing "—" on failure
+        }
+    }
+
     private var activeRisks: [Risk] {
         risks.filter { $0.isActive }
     }
@@ -177,7 +233,7 @@ struct KPICard: View {
     let value: String
     let icon: String
     let color: Color
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -186,18 +242,19 @@ struct KPICard: View {
                     .foregroundStyle(color)
                 Spacer()
             }
-            
+
             Text(value)
                 .font(.system(size: 32, weight: .bold))
-            
+
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+        .glassEffect(
+            .regular.tint(color.opacity(0.15)),
+            in: RoundedRectangle(cornerRadius: GRCTheme.CornerRadius.xLarge)
+        )
     }
 }
 
@@ -232,7 +289,7 @@ struct RiskRowView: View {
                 .cornerRadius(6)
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
+        .background(Color.secondarySystemBackground)
         .cornerRadius(8)
         .padding(.horizontal)
     }
@@ -281,7 +338,7 @@ struct ObjectiveRowView: View {
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
+        .background(Color.secondarySystemBackground)
         .cornerRadius(8)
         .padding(.horizontal)
     }
@@ -294,10 +351,10 @@ struct GovernanceView: View {
         NavigationStack {
             List {
                 NavigationLink("Périmètres") {
-                    Text("Liste des périmètres")
+                    ScopeListView()
                 }
                 NavigationLink("Sites") {
-                    Text("Liste des sites")
+                    SiteListView()
                 }
                 NavigationLink("Enjeux") {
                     Text("Liste des enjeux")
@@ -332,6 +389,9 @@ struct AssetsView: View {
                 }
                 NavigationLink("Groupes d'actifs") {
                     Text("Liste des groupes")
+                }
+                NavigationLink("Fournisseurs") {
+                    SupplierListView()
                 }
             }
             .navigationTitle("Actifs")
@@ -426,14 +486,19 @@ struct UserMenuButton: View {
                 Text(user.initials)
                     .font(.caption)
                     .fontWeight(.bold)
-                    .foregroundStyle(.white)
                     .frame(width: 32, height: 32)
-                    .background(GRCTheme.primaryBlue)
-                    .clipShape(Circle())
+                    .glassEffect(
+                        .regular.tint(GRCTheme.primaryBlue).interactive(),
+                        in: .circle
+                    )
             } else {
                 Image(systemName: "person.circle.fill")
                     .font(.title3)
-                    .foregroundStyle(GRCTheme.primaryBlue)
+                    .frame(width: 32, height: 32)
+                    .glassEffect(
+                        .regular.interactive(),
+                        in: .circle
+                    )
             }
         }
     }

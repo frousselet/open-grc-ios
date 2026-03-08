@@ -55,6 +55,12 @@ struct APIClient {
         return d
     }()
 
+    private let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        return e
+    }()
+
     /// Crée une requête authentifiée (avec Bearer token)
     func authenticatedRequest(path: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
         guard let baseURL = KeychainService.read(.instanceURL) else {
@@ -107,8 +113,26 @@ struct APIClient {
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
+            #if DEBUG
+            if let json = String(data: data, encoding: .utf8) {
+                print("⚠️ Decoding error: \(error)")
+                print("⚠️ Raw JSON (first 500 chars): \(String(json.prefix(500)))")
+            }
+            #endif
             throw APIError.decodingError(error)
         }
+    }
+
+    /// Exécute une requête et décode une réponse paginée (format `{"status", "data", "meta"}`)
+    func executePaginated<T: Decodable>(_ request: URLRequest) async throws -> PaginatedResponse<T> {
+        return try await execute(request)
+    }
+
+    /// Encode un body, crée une requête authentifiée et exécute
+    func executeUpdate<T: Decodable, B: Encodable>(path: String, method: String = "PATCH", body: B) async throws -> T {
+        let jsonData = try encoder.encode(body)
+        let request = try authenticatedRequest(path: path, method: method, body: jsonData)
+        return try await execute(request)
     }
 
     // MARK: - Private

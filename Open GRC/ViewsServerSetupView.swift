@@ -126,13 +126,15 @@ struct ServerSetupView: View {
                         HelpStep(number: "3", text: "Connectez-vous via le navigateur sécurisé")
                     }
                     .padding()
-                    .background(Color(.secondarySystemBackground))
+                    .background(Color.secondarySystemBackground)
                     .cornerRadius(GRCTheme.CornerRadius.large)
                     .padding(.horizontal)
                 }
                 .padding(.bottom, GRCTheme.Spacing.xl)
             }
+            #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .onAppear {
                 // Pré-remplir depuis le Keychain (cas déconnexion)
                 if let storedURL = KeychainService.read(.instanceURL) {
